@@ -1,5 +1,10 @@
 FROM ubuntu:24.04
 
+# MISP version: branch "3.0" (follows the 3.0 releases) or a fixed tag such as "v3.0.1".
+# misp-modules: "main" or a fixed tag such as "v3.1.9".
+ARG MISP_VERSION=3.0
+ARG MISP_MODULES_VERSION=main
+
 # Install MISP CORE components
 USER root
 # Atualizar e instalar pacotes necessários
@@ -48,12 +53,12 @@ RUN sudo chmod +x /tmp/INSTALL.sh
 #
 USER misp
 WORKDIR /var/www/MISP
-RUN sudo bash /tmp/INSTALL.sh
+RUN sudo MISP_VERSION="${MISP_VERSION}" bash /tmp/INSTALL.sh
 #
 USER root
 ADD files/misp-modules.sh /tmp/ 
 RUN chmod +x /tmp/misp-modules.sh 
-RUN bash /tmp/misp-modules.sh
+RUN MISP_MODULES_VERSION="${MISP_MODULES_VERSION}" bash /tmp/misp-modules.sh
 #
 RUN apt install python3-pip python3-venv -y
 RUN python3 -m venv /opt/venv

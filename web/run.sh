@@ -73,12 +73,13 @@ if [ -r /.firstboot.tmp ]; then
                 if [ $found -eq 1 ]; then
                         echo "Database misp available"
                 else
+                        # MISP 3.0: MariaDB (>= 10.11) uses INSTALL/MARIADB.sql; MYSQL.sql is only for MySQL 8.4+
                         echo "Database misp empty, creating tables ..."
-                        ret=`mysql -u $MYSQL_USER --password="$MYSQL_PASSWORD" $MYSQL_DATABASE -h $MYSQL_HOST -P 3306 2>&1 < /var/www/MISP/INSTALL/MYSQL.sql`
+                        ret=`mysql -u $MYSQL_USER --password="$MYSQL_PASSWORD" $MYSQL_DATABASE -h $MYSQL_HOST -P 3306 2>&1 < /var/www/MISP/INSTALL/MARIADB.sql`
                         if [ $? -eq 0 ]; then
-                            echo "Imported /var/www/MISP/INSTALL/MYSQL.sql successfully"
+                            echo "Imported /var/www/MISP/INSTALL/MARIADB.sql successfully"
                         else
-                            echo "ERROR: Importing /var/www/MISP/INSTALL/MYSQL.sql failed:"
+                            echo "ERROR: Importing /var/www/MISP/INSTALL/MARIADB.sql failed:"
                             echo $ret
                         fi
                 fi
@@ -140,9 +141,11 @@ sudo sed -i 's/^\(session\.save_handler\) = .*$/\1 = redis/g' /etc/php/8.3/apach
 sudo sed -i '0,/.*session.save_path.*/s/.*session.save_path.*/session.save_path = "tcp:'\\/''\\/'localhost:6379?database=12"/' /etc/php/8.3/apache2/php.ini
 
 # Make MISP live - this isn't ideal, as it means taking an instance
-sudo -Hu www-data /var/www/MISP/app/Console/cake Admin setSetting "MISP.python_bin" "/var/www/MISP/venv/bin/python"
-sudo -Hu www-data /var/www/MISP/app/Console/cake userInit -q
-sudo -Hu www-data /var/www/MISP/app/Console/cake live 1
+# MISP 3.0: the "userInit" and "live" shells were removed -> "User init" and "Admin live"
+# ("|| true": on later boots "User init" reports that the instance is already initialised, and set -e would stop the container)
+sudo -Hu www-data /var/www/MISP/app/Console/cake Admin setSetting "MISP.python_bin" "/var/www/MISP/venv/bin/python" || true
+sudo -Hu www-data /var/www/MISP/app/Console/cake User init > /dev/null 2>&1 || true
+sudo -Hu www-data /var/www/MISP/app/Console/cake Admin live 1 || true
 
 #
 # Start supervisord

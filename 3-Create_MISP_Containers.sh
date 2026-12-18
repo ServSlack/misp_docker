@@ -152,7 +152,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on Ubuntu 24.04 LTS"
+echo -e "v3.0 Setup on Ubuntu 24.04 LTS"
 
 # Função para salvar configurações
 save_settings() {

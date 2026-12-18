@@ -1,7 +1,7 @@
 #!/bin/bash
-# 1MISP 2.5 installation for Ubuntu 24.04 LTS
+# MISP 3.0 installation for Ubuntu 24.04 LTS (Docker build)
 
-# This guide is meant to be a simply installation of MISP on a pristine Ubuntu 20.04 LTS server.
+# This guide is meant to be a simply installation of MISP on a pristine Ubuntu 24.04 LTS server.
 # Keep in mind that whilst this installs the software along with all of its dependencies, it's up to you to properly secure it.
 
 # This guide liberally borrows from three sources:
@@ -23,6 +23,9 @@ ENCRIPTION_KEY="$(random_string)"
 MISP_DOMAIN='misp.local'
 PATH_TO_SSL_CERT=''
 INSTALL_SSDEEP='y' # y/n, if you want to install ssdeep, set to 'y', however, this will require the installation of make
+
+## MISP version: branch (3.0) or tag (e.g. v3.0.1). Can be overridden with the MISP_VERSION build arg.
+MISP_VERSION="${MISP_VERSION:-3.0}"
 
 ## optional settings
 MISP_PATH='/var/www/MISP'
@@ -127,7 +130,7 @@ echo -e "${BLUE}██╔████╔██║${NC}██║█████�
 echo -e "${BLUE}██║╚██╔╝██║${NC}██║╚════██║██╔═══╝ "
 echo -e "${BLUE}██║ ╚═╝ ██║${NC}██║███████║██║     "
 echo -e "${BLUE}╚═╝     ╚═╝${NC}╚═╝╚══════╝╚═╝     "
-echo -e "v2.5 Setup on Ubuntu 24.04 LTS"
+echo -e "v3.0 Setup on Ubuntu 24.04 LTS (${MISP_VERSION})"
 
 os_version_check
 
@@ -166,7 +169,8 @@ sudo chown -R ${APACHE_USER}:${APACHE_USER} /var/www/.cache/
 
 curl -sS https://getcomposer.org/installer -o /tmp/composer-setup.php &>> $logfile
 COMPOSER_HASH=`curl -sS https://composer.github.io/installer.sig`
-php -r "if (hash_file('SHA384', '/tmp/composer-setup.php') === '$HASH') { echo 'Installer verified'; } else { echo 'Installer corrupt'; unlink('composer-setup.php'); } echo PHP_EOL;"  &>> $logfile
+php -r "if (hash_file('SHA384', '/tmp/composer-setup.php') === '${COMPOSER_HASH}') { exit(0); } unlink('/tmp/composer-setup.php'); exit(1);" &>> $logfile
+error_check "Composer installer verification"
 sudo php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer  &>> $logfile
 error_check "Composer installation"
 
@@ -216,26 +220,26 @@ if [ $INSTALL_SSDEEP == "y" ]; then
     error_check "Jakub Onderka's PHP8 SSDEEP extension compilation and installation"
 fi
 
-sudo cp /usr/lib/php/20230831/ssdeep.so /usr/lib/php/8.3/ssdeep.so
-sudo cp /usr/lib/php/20230831/brotli.so /usr/lib/php/8.3/brotli.so
-sudo cp /usr/lib/php/20230831/simdjson.so /usr/lib/php/8.3/simdjson.so
-sudo cp /usr/lib/php/20230831/zstd.so /usr/lib/php/8.3/zstd.so
-sudo cp /usr/lib/php/20230831/rdkafka.so /usr/lib/php/8.3/rdkafka.so
-
-sudo sh -c 'for dir in /etc/php/*; do echo "extension=ssdeep.so" > "$dir/mods-available/ssdeep.ini"; done; phpenmod redis; phpenmod ssdeep'
-sudo sh -c 'for dir in /etc/php/*; do echo "extension=brotli.so" > "$dir/mods-available/brotli.ini"; done ;phpenmod brotli'
-sudo sh -c 'for dir in /etc/php/*; do echo "extension=simdjson.so" > "$dir/mods-available/simdjson.ini"; done ;phpenmod simdjson'
-sudo sh -c 'for dir in /etc/php/*; do echo "extension=zstd.so" > "$dir/mods-available/zstd.so.ini"; done ;phpenmod zstd.so'
-sudo sh -c 'for dir in /etc/php/*; do echo "extension=rdkafka.so" > "$dir/mods-available/rdkafka.ini"; done; phpenmod rdkafka'
+# Enable the PECL/compiled extensions only if they were actually built (same approach as the official 3.0 installer)
+enable_php_extension() {
+    if [ -f "$(php -r 'echo ini_get("extension_dir");')/$1.so" ]; then
+        printf '; priority=20\nextension=%s.so\n' "$1" | sudo tee "${PHP_ETC_BASE}/mods-available/$1.ini" > /dev/null
+        sudo phpenmod -v 8.3 "$1"
+        print_ok "PHP extension $1 enabled"
+    else
+        print_error "The PHP $1 extension was not built, so it is not enabled"
+    fi
+}
+sudo phpenmod -v 8.3 redis
+for ext in ssdeep brotli simdjson zstd rdkafka; do
+    enable_php_extension "$ext"
+done
 
 print_status "Cloning MISP"
-sudo git clone https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
-error_check "MISP clonining"
+sudo git clone --branch "${MISP_VERSION}" https://github.com/MISP/MISP.git ${MISP_PATH}  &>> $logfile
+error_check "MISP cloning (${MISP_VERSION})"
 cd ${MISP_PATH}
-git fetch origin 2.5 &>> $logfile
-error_check "Fetching 2.5 branch"
-git checkout 2.5 &>> $logfile
-error_check "Checking out 2.5 branch"
+print_ok "MISP $(cat ${MISP_PATH}/VERSION.json) checked out"
 
 print_status "Cloning MISP submodules..."
 sudo git config --global --add safe.directory ${MISP_PATH}  &>> $logfile
@@ -321,9 +325,6 @@ error_check "Apache configuration file creation"  &>> $logfile
 
 print_status "Setting up Python environment for MISP"
 
-sudo -u $MISP_USER virtualenv -p python3 ${PATH_TO_MISP}/venv &>> /var/log/misp_install.log \
-    && . ${PATH_TO_MISP}/venv/bin/activate &>> /var/log/misp_install.log \
-    && ${PATH_TO_MISP}/venv/bin/pip install -r ${PATH_TO_MISP}/requirements.txt &>> /var/log/misp_install.log
 # Create a python3 virtualenv
 sudo -u ${APACHE_USER} virtualenv -p python3 ${MISP_PATH}/venv &>> $logfile
 error_check "Python virtualenv creation"

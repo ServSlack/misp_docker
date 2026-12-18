@@ -2,7 +2,11 @@ version: '3.7'
 
 services:
   web:
-    build: web
+    build:
+      context: web
+      args:
+        MISP_VERSION: ${MISP_VERSION:-3.0}
+        MISP_MODULES_VERSION: ${MISP_MODULES_VERSION:-main}
     container_name: misp_web
     image: misp:latest
     env_file: .env
@@ -35,7 +39,9 @@ services:
     entrypoint: "wait-for-it.sh -t 0 -h db -p 3306 -- /run.sh"
   db:
     container_name: misp_db
-    image: mariadb:latest
+    # MISP 3.0 requires MariaDB >= 10.11 (utf8mb4_uca1400_ai_ci collation). Pin a tag in .env (MARIADB_TAG)
+    # if you want to avoid major upgrades; never point an existing volume at a version older than it was created with.
+    image: mariadb:${MARIADB_TAG:-latest}
     env_file: .env
     restart: unless-stopped
     ports:
